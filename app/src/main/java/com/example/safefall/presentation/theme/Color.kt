@@ -1,4 +1,4 @@
-package com.example.safefall.ui.theme
+package safefall.presentation.theme
 
 import androidx.compose.ui.graphics.Color
 
