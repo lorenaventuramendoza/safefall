@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.safefall.presentation.viewmodels.SensorDiagnosticsUiState
 import java.util.Locale
+import com.example.safefall.domain.detector.FallDetectionState
 
 private val Background = Color(0xFF101827)
 private val CardBackground = Color(0xFF1F2937)
@@ -152,9 +153,50 @@ fun SensorDiagnosticsScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
+            val detectorColor = when (uiState.fallDetectionState) {
+
+                FallDetectionState.NORMAL ->
+                    Green
+
+                FallDetectionState.FREE_FALL ->
+                    Color(0xFFFBBF24)
+
+                FallDetectionState.IMPACT ->
+                    Color(0xFFFB923C)
+
+                FallDetectionState.CHECKING_INACTIVITY ->
+                    Blue
+
+                FallDetectionState.FALL_DETECTED ->
+                    Red
+            }
+
+            val detectorText = if (!uiState.isMonitoring) {
+                "Monitoreo inactivo"
+            } else {
+                when (uiState.fallDetectionState) {
+
+                    FallDetectionState.NORMAL ->
+                        "Normal"
+
+                    FallDetectionState.FREE_FALL ->
+                        "Posible caída libre"
+
+                    FallDetectionState.IMPACT ->
+                        "Impacto detectado"
+
+                    FallDetectionState.CHECKING_INACTIVITY ->
+                        "Comprobando inactividad"
+
+                    FallDetectionState.FALL_DETECTED ->
+                        "Posible caída detectada"
+                }
+            }
+
             Text(
-                text = "Sin implementar",
-                color = SecondaryText,
+                text = detectorText,
+                color = if (uiState.isMonitoring)
+                    detectorColor else SecondaryText,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -162,7 +204,7 @@ fun SensorDiagnosticsScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
-                text = "Algoritmo de detección pendiente",
+                text = "Posibles caídas detectadas: ${uiState.detectedFalls}",
                 color = SecondaryText,
                 fontSize = 14.sp
             )
