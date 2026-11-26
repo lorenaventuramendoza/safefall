@@ -1,6 +1,5 @@
 package com.example.safefall.presentation.screens
 
-
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -17,18 +16,31 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.safefall.presentation.viewmodels.SensorDiagnosticsUiState
+import java.util.Locale
 
 private val Background = Color(0xFF101827)
 private val CardBackground = Color(0xFF1F2937)
 private val Blue = Color(0xFF60A5FA)
 private val Green = Color(0xFF34D399)
+private val Red = Color(0xFFF87171)
 private val SecondaryText = Color(0xFFCBD5E1)
 
 @Composable
-fun SensorDiagnosticsScreen() {
+fun SensorDiagnosticsScreen(
+    uiState: SensorDiagnosticsUiState,
+    onToggleMonitoring: () -> Unit
+) {
+
+    val reading = uiState.currentReading
+
+    val statusColor = when {
+        !uiState.isSensorAvailable -> Red
+        uiState.isMonitoring -> Green
+        else -> SecondaryText
+    }
 
     Column(
         modifier = Modifier
@@ -59,15 +71,25 @@ fun SensorDiagnosticsScreen() {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+
             Box(
                 modifier = Modifier
                     .size(9.dp)
-                    .background(Green, CircleShape)
+                    .background(statusColor, CircleShape)
             )
 
             Text(
-                text = "Sensor activo",
-                color = Green,
+                text = when {
+                    !uiState.isSensorAvailable ->
+                        "Sensor no disponible"
+
+                    uiState.isMonitoring ->
+                        "Sensor activo"
+
+                    else ->
+                        "Sensor inactivo"
+                },
+                color = statusColor,
                 fontSize = 14.sp
             )
         }
@@ -87,9 +109,10 @@ fun SensorDiagnosticsScreen() {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                AxisValue("X", "0.24")
-                AxisValue("Y", "0.16")
-                AxisValue("Z", "9.78")
+
+                AxisValue("X", reading?.x)
+                AxisValue("Y", reading?.y)
+                AxisValue("Z", reading?.z)
             }
         }
 
@@ -105,15 +128,17 @@ fun SensorDiagnosticsScreen() {
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "9.78 m/s²",
+                text = "${formatValue(reading?.magnitude)} m/s²",
                 color = Color.White,
                 fontSize = 30.sp,
                 fontWeight = FontWeight.Bold
             )
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            AccelerationChart()
+            AccelerationChart(
+                values = uiState.magnitudeHistory
+            )
         }
 
         // Estado del detector
@@ -128,8 +153,8 @@ fun SensorDiagnosticsScreen() {
             Spacer(modifier = Modifier.height(10.dp))
 
             Text(
-                text = "Normal",
-                color = Green,
+                text = "Sin implementar",
+                color = SecondaryText,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -137,15 +162,29 @@ fun SensorDiagnosticsScreen() {
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
-                text = "Posibles caídas detectadas: 0",
+                text = "Algoritmo de detección pendiente",
                 color = SecondaryText,
                 fontSize = 14.sp
             )
         }
 
+        // Mensaje de error
+        uiState.errorMessage?.let { message ->
+
+            DiagnosticCard {
+
+                Text(
+                    text = message,
+                    color = Red,
+                    fontSize = 14.sp
+                )
+            }
+        }
+
         // Botón de monitoreo
         Button(
-            onClick = {},
+            onClick = onToggleMonitoring,
+            enabled = uiState.isSensorAvailable,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp),
@@ -155,8 +194,12 @@ fun SensorDiagnosticsScreen() {
                 contentColor = Color.White
             )
         ) {
+
             Text(
-                text = "Detener monitoreo",
+                text = if (uiState.isMonitoring)
+                    "Detener monitoreo"
+                else
+                    "Iniciar monitoreo",
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -176,6 +219,7 @@ private fun DiagnosticCard(
             containerColor = CardBackground
         )
     ) {
+
         Column(
             modifier = Modifier.padding(18.dp),
             content = content
@@ -186,7 +230,7 @@ private fun DiagnosticCard(
 @Composable
 private fun AxisValue(
     axis: String,
-    value: String
+    value: Float?
 ) {
 
     Column(
@@ -200,7 +244,7 @@ private fun AxisValue(
         )
 
         Text(
-            text = value,
+            text = formatValue(value),
             color = Blue,
             fontSize = 26.sp,
             fontWeight = FontWeight.Bold
@@ -215,26 +259,43 @@ private fun AxisValue(
 }
 
 @Composable
-private fun AccelerationChart() {
+private fun AccelerationChart(
+    values: List<Float>
+) {
 
-    // Datos ilustrativos para la interfaz
-    val values = listOf(
-        0.40f, 0.42f, 0.38f, 0.45f,
-        0.40f, 0.43f, 0.39f, 0.41f,
-        0.56f, 0.38f, 0.45f, 0.41f,
-        0.46f, 0.85f, 0.15f, 0.62f,
-        0.44f, 0.40f, 0.38f, 0.45f,
-        0.42f, 0.39f, 0.43f, 0.38f,
-        0.41f, 0.42f
+    if (values.size < 2) {
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(120.dp),
+            contentAlignment = Alignment.Center
+        ) {
+
+            Text(
+                text = "Esperando lecturas...",
+                color = SecondaryText,
+                fontSize = 13.sp
+            )
+        }
+
+        return
+    }
+
+    // Escala mínima de 20 m/s².
+    // Se amplía automáticamente ante valores superiores.
+    val maxValue = maxOf(
+        20f,
+        values.maxOrNull() ?: 20f
     )
 
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
-            .height(100.dp)
+            .height(120.dp)
     ) {
 
-        // Líneas horizontales de referencia
+        // Líneas horizontales
         for (i in 0..4) {
 
             val y = size.height * i / 4
@@ -247,14 +308,30 @@ private fun AccelerationChart() {
             )
         }
 
-        // Línea de la gráfica
+        // Línea de referencia de la gravedad
+        val gravityY =
+            size.height * (1f - 9.81f / maxValue)
+
+        drawLine(
+            color = Green.copy(alpha = 0.5f),
+            start = Offset(0f, gravityY),
+            end = Offset(size.width, gravityY),
+            strokeWidth = 1.dp.toPx()
+        )
+
         val path = Path()
+
         val step = size.width / (values.size - 1)
 
         values.forEachIndexed { index, value ->
 
             val x = index * step
-            val y = size.height * (1f - value)
+
+            val normalizedValue =
+                (value / maxValue).coerceIn(0f, 1f)
+
+            val y =
+                size.height * (1f - normalizedValue)
 
             if (index == 0) {
                 path.moveTo(x, y)
@@ -266,15 +343,34 @@ private fun AccelerationChart() {
         drawPath(
             path = path,
             color = Blue,
-            style = Stroke(
-                width = 2.dp.toPx()
-            )
+            style = Stroke(width = 2.dp.toPx())
+        )
+    }
+
+    Spacer(modifier = Modifier.height(8.dp))
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+
+        Text(
+            text = "${values.size} muestras",
+            color = SecondaryText,
+            fontSize = 11.sp
+        )
+
+        Text(
+            text = "Referencia: 9.81 m/s²",
+            color = Green,
+            fontSize = 11.sp
         )
     }
 }
 
-@Preview(showBackground = true)
-@Composable
-private fun SensorDiagnosticsPreview() {
-    SensorDiagnosticsScreen()
+private fun formatValue(value: Float?): String {
+
+    return value?.let {
+        String.format(Locale.US, "%.2f", it)
+    } ?: "--"
 }
