@@ -1,23 +1,30 @@
 package com.example.safefall.presentation.viewmodels
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
-import com.example.safefall.sensors.AccelerometerManager
 
 class SensorDiagnosticsViewModelFactory(
-    private val accelerometerManager: AccelerometerManager
+    private val context: Context
 ) : ViewModelProvider.Factory {
 
     @Suppress("UNCHECKED_CAST")
-    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+    override fun <T : ViewModel> create(
+        modelClass: Class<T>
+    ): T {
 
-        if (modelClass.isAssignableFrom(SensorDiagnosticsViewModel::class.java)) {
+        if (
+            modelClass ==
+            SensorDiagnosticsViewModel::class.java
+        ) {
 
             return SensorDiagnosticsViewModel(
-                accelerometerManager
+                context.applicationContext
             ) as T
         }
 
-        throw IllegalArgumentException("Unknown ViewModel class")
+        throw IllegalArgumentException(
+            "Unknown ViewModel class"
+        )
     }
 }

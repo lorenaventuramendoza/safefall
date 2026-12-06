@@ -1,132 +1,136 @@
 package com.example.safefall.presentation.viewmodels
 
+import android.content.Context
+import android.content.Intent
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
+import com.example.safefall.data.repositories.MonitoringRepository
 import com.example.safefall.sensors.AccelerometerManager
-import com.example.safefall.domain.detector.FallDetector
-import com.example.safefall.domain.detector.FallDetectionConfig
-import com.example.safefall.domain.detector.FallDetectionState
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
+import com.example.safefall.services.FallDetectionService
 
 class SensorDiagnosticsViewModel(
-    private val accelerometerManager: AccelerometerManager
+    context: Context
 ) : ViewModel() {
 
-    private val fallDetectionConfig = FallDetectionConfig(
-        freeFallThreshold = 3.0f,
-        impactThreshold = 25.0f,
-        inactivityThreshold = 0.5f,
-        maxTimeToImpactMs = 1000L,
-        inactivityDurationMs = 2000L,
-        maxInactivityCheckTimeMs = 5000L,
-        cooldownDurationMs = 10000L
-    )
+    private val applicationContext =
+        context.applicationContext
 
-    private val fallDetector = FallDetector(fallDetectionConfig)
-
-    private val _uiState = MutableStateFlow(
-        SensorDiagnosticsUiState(
-            isSensorAvailable = accelerometerManager.isAvailable()
-        )
-    )
-
-    val uiState = _uiState.asStateFlow()
+    val uiState = MonitoringRepository.uiState
 
     init {
-        observeReadings()
+
+        val sensorAvailable =
+            AccelerometerManager(applicationContext)
+                .isAvailable()
+
+        MonitoringRepository.updateState {
+
+            it.copy(
+                isSensorAvailable = sensorAvailable
+            )
+        }
     }
 
-    private fun observeReadings() {
 
-        viewModelScope.launch {
+    fun startMonitoring() {
 
-            accelerometerManager.readings.collect { reading ->
+        if (uiState.value.isMonitoring) return
 
-                if (!_uiState.value.isMonitoring) {
-                    return@collect
-                }
+        val intent = Intent(
 
-                val previousState = fallDetector.getCurrentState()
+            applicationContext,
 
-                val newState = fallDetector.processReading(reading)
+            FallDetectionService::class.java
 
-                val fallDetected =
-                    previousState != FallDetectionState.FALL_DETECTED &&
-                            newState == FallDetectionState.FALL_DETECTED
+        ).apply {
 
-                _uiState.update { state ->
+            action = FallDetectionService.ACTION_START
+        }
 
-                    state.copy(
-                        currentReading = reading,
+        try {
 
-                        magnitudeHistory = (
-                                state.magnitudeHistory + reading.magnitude
-                                ).takeLast(100),
+            ContextCompat.startForegroundService(
+                applicationContext,
+                intent
+            )
 
-                        fallDetectionState = newState,
+        } catch (exception: Exception) {
 
-                        detectedFalls = if (fallDetected)
-                            state.detectedFalls + 1
-                        else
-                            state.detectedFalls
-                    )
-                }
+            MonitoringRepository.updateState {
+
+                it.copy(
+                    errorMessage =
+                        exception.message
+                            ?: "No se pudo iniciar el servicio"
+                )
             }
         }
     }
 
-    fun startMonitoring() {
-
-        if (_uiState.value.isMonitoring) return
-
-        fallDetector.reset()
-
-        val started = accelerometerManager.startMonitoring()
-
-        _uiState.update { state ->
-
-            state.copy(
-                isMonitoring = started,
-                fallDetectionState = FallDetectionState.NORMAL,
-                currentReading = null,
-                magnitudeHistory = emptyList(),
-                errorMessage = if (started) null
-                else "No se pudo iniciar el acelerómetro"
-            )
-        }
-    }
 
     fun stopMonitoring() {
 
-        accelerometerManager.stopMonitoring()
+        if (!uiState.value.isMonitoring) return
 
-        fallDetector.reset()
+        if (uiState.value.isFallPending) return
 
-        _uiState.update { state ->
+        val intent = Intent(
 
-            state.copy(
-                isMonitoring = false,
-                fallDetectionState = FallDetectionState.NORMAL
-            )
+            applicationContext,
+
+            FallDetectionService::class.java
+
+        ).apply {
+
+            action = FallDetectionService.ACTION_STOP
         }
+
+        applicationContext.startService(intent)
     }
+
 
     fun toggleMonitoring() {
 
-        if (_uiState.value.isMonitoring) {
+        if (uiState.value.isMonitoring) {
+
             stopMonitoring()
+
         } else {
+
             startMonitoring()
         }
     }
 
-    override fun onCleared() {
 
-        accelerometerManager.stopMonitoring()
+    fun acknowledgeFall() {
 
-        super.onCleared()
+        if (!uiState.value.isMonitoring) return
+
+        if (!uiState.value.isFallPending) return
+
+        val intent = Intent(
+
+            applicationContext,
+
+            FallDetectionService::class.java
+
+        ).apply {
+
+            action = FallDetectionService.ACTION_ACKNOWLEDGE
+        }
+
+        applicationContext.startService(intent)
+    }
+
+
+    fun reportNotificationPermissionDenied() {
+
+        MonitoringRepository.updateState {
+
+            it.copy(
+                errorMessage =
+                    "Permite las notificaciones para recibir alertas de SafeFall"
+            )
+        }
     }
 }
