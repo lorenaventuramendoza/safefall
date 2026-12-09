@@ -102,24 +102,53 @@ class SensorDiagnosticsViewModel(
     }
 
 
-    fun acknowledgeFall() {
+    fun cancelAlert() {
 
-        if (!uiState.value.isMonitoring) return
+        sendAlertAction(
+            FallDetectionService.ACTION_CANCEL_ALERT
+        )
+    }
+
+    fun confirmFall() {
+
+        sendAlertAction(
+            FallDetectionService.ACTION_CONFIRM_FALL
+        )
+    }
+
+    private fun sendAlertAction(action: String) {
+
+        val incidentID =
+            uiState.value.alertState.incidentID ?: return
 
         if (!uiState.value.isFallPending) return
 
         val intent = Intent(
-
             applicationContext,
-
             FallDetectionService::class.java
-
         ).apply {
 
-            action = FallDetectionService.ACTION_ACKNOWLEDGE
+            this.action = action
+
+            putExtra(
+                FallDetectionService.EXTRA_INCIDENT_ID,
+                incidentID
+            )
         }
 
-        applicationContext.startService(intent)
+        try {
+
+            applicationContext.startService(intent)
+
+        } catch (exception: Exception) {
+
+            MonitoringRepository.updateState {
+
+                it.copy(
+                    errorMessage = "No se pudo procesar la respuesta"
+                )
+            }
+        }
     }
 
 

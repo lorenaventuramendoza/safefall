@@ -2,6 +2,7 @@ package com.example.safefall.presentation.viewmodels
 
 import com.example.safefall.domain.models.AccelerationReading
 import com.example.safefall.domain.detector.FallDetectionState
+import com.example.safefall.domain.alerts.FallAlertState
 
 data class SensorDiagnosticsUiState(
 
@@ -24,5 +25,7 @@ data class SensorDiagnosticsUiState(
 
     val peakMagnitude: Float = 0f,
 
-    val isFallPending: Boolean = false
+    val isFallPending: Boolean = false,
+
+    val alertState: FallAlertState = FallAlertState()
 )

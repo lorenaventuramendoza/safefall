@@ -24,6 +24,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import com.example.safefall.domain.alerts.FallAlertManager
+import com.example.safefall.domain.alerts.FallAlertState
+import com.example.safefall.domain.alerts.FallAlertStatus
+import android.util.Log
+import com.example.safefall.data.repositories.IncidentRepository
 
 class FallDetectionService : Service() {
 
@@ -35,18 +40,26 @@ class FallDetectionService : Service() {
         const val ACTION_STOP =
             "com.example.safefall.STOP_MONITORING"
 
-        const val ACTION_ACKNOWLEDGE =
-            "com.example.safefall.ACKNOWLEDGE_FALL"
-
         private const val MONITORING_CHANNEL =
             "safefall_monitoring"
 
         private const val ALERT_CHANNEL =
             "safefall_alerts"
 
+        const val ACTION_CANCEL_ALERT =
+            "com.example.safefall.CANCEL_ALERT"
+
+        const val ACTION_CONFIRM_FALL =
+            "com.example.safefall.CONFIRM_FALL"
+
+        const val EXTRA_INCIDENT_ID =
+            "incidentID"
+
         private const val MONITORING_NOTIFICATION_ID = 1001
 
         private const val ALERT_NOTIFICATION_ID = 1002
+
+        private val incidentRepository = IncidentRepository()
     }
 
     private lateinit var accelerometerManager: AccelerometerManager
@@ -65,6 +78,8 @@ class FallDetectionService : Service() {
 
     private var isMonitoring = false
 
+    private lateinit var fallAlertManager: FallAlertManager
+
 
     override fun onCreate() {
 
@@ -82,6 +97,26 @@ class FallDetectionService : Service() {
                     accelerometerManager.isAvailable()
             )
         }
+
+        fallAlertManager = FallAlertManager(
+
+            scope = serviceScope,
+
+            onStateChanged = { alertState ->
+
+                MonitoringRepository.updateState {
+
+                    it.copy(
+                        alertState = alertState
+                    )
+                }
+            },
+
+            onAlertResolved = { alertState ->
+
+                handleAlertResolved(alertState)
+            }
+        )
     }
 
 
@@ -105,7 +140,19 @@ class FallDetectionService : Service() {
                 }
             }
 
-            ACTION_ACKNOWLEDGE -> acknowledgeFall()
+            ACTION_CANCEL_ALERT -> {
+
+                fallAlertManager.cancelAlert(
+                    intent.getStringExtra(EXTRA_INCIDENT_ID)
+                )
+            }
+
+            ACTION_CONFIRM_FALL -> {
+
+                fallAlertManager.confirmFall(
+                    intent.getStringExtra(EXTRA_INCIDENT_ID)
+                )
+            }
 
             else -> {
 
@@ -148,6 +195,7 @@ class FallDetectionService : Service() {
             }
 
             fallDetector.reset()
+            fallAlertManager.reset()
 
             if (!accelerometerManager.isAvailable()) {
 
@@ -263,13 +311,79 @@ class FallDetectionService : Service() {
 
                 if (newFallDetected) {
 
+                    fallAlertManager.startAlert()
+
                     showFallNotification()
                 }
             }
         }
     }
 
+    private fun handleAlertResolved(
+        alertState: FallAlertState
+    ) {
 
+        when (alertState.status) {
+
+            FallAlertStatus.CANCELLED -> {
+
+                Log.d(
+                    "SafeFall",
+                    "El usuario canceló la alerta."
+                )
+
+                acknowledgeFall()
+            }
+
+            FallAlertStatus.CONFIRMED,
+            FallAlertStatus.UNRESPONSIVE -> {
+
+                incidentRepository.saveIncident(
+
+                    alertState = alertState,
+
+                    detectionScore =
+                        fallDetector.getCurrentScore(),
+
+                    peakMagnitude =
+                        fallDetector.getPeakMagnitude()
+
+                ) { result ->
+
+                    result.fold(
+
+                        onSuccess = {
+
+                            Log.d(
+                                "SafeFall",
+                                "Incidente guardado: ${alertState.incidentID}"
+                            )
+
+                            acknowledgeFall()
+                        },
+
+                        onFailure = { exception ->
+
+                            Log.e(
+                                "SafeFall",
+                                "No se pudo guardar el incidente.",
+                                exception
+                            )
+
+                            reportError(
+                                "No se pudo guardar el incidente: " +
+                                        (exception.message ?: "Error desconocido")
+                            )
+
+                            acknowledgeFall()
+                        }
+                    )
+                }
+            }
+
+            else -> Unit
+        }
+    }
     // ==================================================
     // LIBERAR INCIDENTE
     // ==================================================
@@ -317,6 +431,9 @@ class FallDetectionService : Service() {
     // ==================================================
 
     private fun stopMonitoring() {
+        if (::fallAlertManager.isInitialized) {
+            fallAlertManager.reset()
+        }
 
         isMonitoring = false
 

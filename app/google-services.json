@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "417091662828",
+    "project_id": "safefall-9380f",
+    "storage_bucket": "safefall-9380f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:417091662828:android:f54b5d187f2ae9858846c9",
+        "android_client_info": {
+          "package_name": "com.example.safefall"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAjXksLUcehzk7BQJ7GxNeX93WXcsSbYoc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
